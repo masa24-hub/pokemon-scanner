@@ -2,89 +2,145 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>でんせつ＆まぼろし スキャナー</title>
+  <title>でんせつポケモン ずかんスキャナー</title>
   <style>
+    :root {
+      --bg-dark: #090d16;
+      --glass-bg: rgba(15, 23, 42, 0.58);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --accent-red: #ef4444;
+      --accent-cyan: #38bdf8;
+      --gold-1: #fef08a;
+      --gold-2: #eab308;
+      --gold-3: #a16207;
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
+
     body {
       margin: 0;
       padding: 0;
-      background-color: #121629;
-      color: #ffffff;
-      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", sans-serif;
-      display: flex;
-      flex-direction: column;
+      background-color: var(--bg-dark);
+      color: #f8fafc;
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", -apple-system, BlinkMacSystemFont, sans-serif;
       height: 100dvh;
+      width: 100vw;
       overflow: hidden;
       user-select: none;
     }
-    header {
+
+    /* フルスクリーンカメラ領域 */
+    #app {
       position: relative;
       width: 100%;
-      background: linear-gradient(90deg, #e63946, #d62828);
-      padding: 12px 48px;
-      text-align: center;
-      font-size: 1.15rem;
-      font-weight: bold;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
-      z-index: 10;
-    }
-    #settings-btn {
-      position: absolute;
-      right: 10px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: rgba(0, 0, 0, 0.25);
-      border: 1px solid rgba(255, 255, 255, 0.4);
-      color: #fff;
-      font-size: 1.1rem;
-      padding: 6px 10px;
-      border-radius: 10px;
-      box-shadow: none;
-    }
-    #camera-container {
-      position: relative;
-      width: 100%;
-      flex: 1;
-      display: flex;
-      justify-content: center;
-      align-items: center;
+      height: 100%;
       background: #000;
       overflow: hidden;
     }
+
     video, #frozen-photo {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
-    /* パシャッと撮った静止画を重ねて表示 */
+
     #frozen-photo {
-      position: absolute;
-      inset: 0;
       display: none;
       z-index: 4;
     }
-    /* シャッターの白いフラッシュ演出 */
+
+    /* 上下を自然に暗くするビネット（文字の視認性確保） */
+    .vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 24%),
+        linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0) 30%);
+      z-index: 6;
+    }
+
+    /* すりガラスのトップバー */
+    header {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 12;
+    }
+
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .icon-btn:active {
+      transform: scale(0.92);
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* シャッターフラッシュ */
     #shutter-flash {
       position: absolute;
       inset: 0;
       background: #ffffff;
       opacity: 0;
       pointer-events: none;
-      z-index: 18;
-      transition: opacity 0.22s ease-out;
+      z-index: 25;
+      transition: opacity 0.24s ease-out;
     }
     #shutter-flash.active {
-      opacity: 0.9;
+      opacity: 0.92;
       transition: none;
     }
 
-    /* 1ページに複数載っている図鑑向け：中央の1匹を狙う枠 */
+    /* 次世代スキャナー風ファインダー */
     #target-guide {
       position: absolute;
       inset: 0;
@@ -93,263 +149,565 @@
       justify-content: center;
       align-items: center;
       pointer-events: none;
-      z-index: 5;
-    }
-    #target-frame {
-      width: 56%;
-      aspect-ratio: 1 / 1;
-      max-width: 260px;
-      border: 4px dashed #ffd166;
-      border-radius: 24px;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
-    }
-    #target-label {
-      margin-top: 12px;
-      background: rgba(0, 0, 0, 0.75);
-      color: #ffd166;
-      font-size: 0.95rem;
-      font-weight: bold;
-      padding: 6px 14px;
-      border-radius: 999px;
+      z-index: 8;
+      padding-bottom: 48px;
+      transition: opacity 0.25s ease;
     }
 
-    /* ローディング表示 */
-    #loading {
+    .reticle {
+      position: relative;
+      width: 64vw;
+      max-width: 270px;
+      aspect-ratio: 1 / 1;
+      border-radius: 28px;
+      box-shadow: 0 0 0 9999px rgba(5, 8, 18, 0.36);
+      overflow: hidden;
+    }
+
+    /* 四隅のL字コーナーブラケット */
+    .corner {
+      position: absolute;
+      width: 30px;
+      height: 30px;
+      border-color: rgba(255, 255, 255, 0.92);
+      border-style: solid;
+      filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.6));
+    }
+    .corner.tl { top: 0; left: 0; border-width: 4px 0 0 4px; border-top-left-radius: 24px; }
+    .corner.tr { top: 0; right: 0; border-width: 4px 4px 0 0; border-top-right-radius: 24px; }
+    .corner.bl { bottom: 0; left: 0; border-width: 0 0 4px 4px; border-bottom-left-radius: 24px; }
+    .corner.br { bottom: 0; right: 0; border-width: 0 4px 4px 0; border-bottom-right-radius: 24px; }
+
+    /* スキャン中のレーザーライン */
+    .scan-line {
       display: none;
       position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #ffffff, #38bdf8, transparent);
+      box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.75);
+      animation: scanMove 1.4s ease-in-out infinite;
+    }
+    .scanning .scan-line {
+      display: block;
+    }
+    @keyframes scanMove {
+      0% { top: 6%; opacity: 0.2; }
+      15% { opacity: 1; }
+      50% { top: 92%; opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 6%; opacity: 0.2; }
+    }
+
+    .guide-caption {
+      margin-top: 18px;
+      background: var(--glass-bg);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border);
+      color: #f8fafc;
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 8px 16px;
+      border-radius: 999px;
+      letter-spacing: 0.03em;
+    }
+
+    /* スキャン中ステータスチップ */
+    #loading-pill {
+      display: none;
+      position: absolute;
+      bottom: calc(136px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: 20px;
+      padding: 12px 22px;
+      text-align: center;
+      z-index: 15;
+      white-space: nowrap;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .loading-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #e0f2fe;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(56, 189, 248, 0.3);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .loading-sub {
+      font-size: 0.78rem;
+      color: #94a3b8;
+      margin-top: 4px;
+    }
+
+    /* 下部シャッターコントローラー */
+    #controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: 16px 20px calc(24px + env(safe-area-inset-bottom));
+      display: flex;
       flex-direction: column;
       align-items: center;
       gap: 8px;
-      text-align: center;
-      background: rgba(15, 20, 40, 0.88);
-      padding: 20px 26px;
-      border-radius: 20px;
-      border: 2px solid #ffd166;
-      z-index: 15;
-    }
-    #loading-main {
-      font-size: 1.35rem;
-      font-weight: bold;
-    }
-    #loading-sub {
-      font-size: 0.9rem;
-      color: #ffd166;
+      z-index: 12;
     }
 
-    /* 結果表示オーバーレイ */
+    /* モンスターボール風シャッターボタン */
+    #scan-btn {
+      position: relative;
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.14);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      padding: 6px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      transition: transform 0.14s ease, opacity 0.2s ease;
+    }
+    #scan-btn:active {
+      transform: scale(0.91);
+    }
+    #scan-btn:disabled {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    .shutter-core {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: linear-gradient(180deg, #ef4444 0%, #dc2626 47%, #1e293b 47%, #1e293b 53%, #f8fafc 53%, #e2e8f0 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.35);
+    }
+    .shutter-center {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid #1e293b;
+      box-shadow: 0 0 0 1px rgba(255,255,255,0.4);
+    }
+    .shutter-hint {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.9);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      letter-spacing: 0.06em;
+    }
+
+    /* リザルト画面（背景ぼかし＋カード表示） */
     #result-overlay {
       position: absolute;
       inset: 0;
-      background: rgba(15, 20, 45, 0.94);
+      background: rgba(6, 10, 20, 0.72);
+      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(18px);
       display: none;
-      flex-direction: column;
       justify-content: center;
       align-items: center;
-      padding: 24px;
-      text-align: center;
+      padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
       z-index: 20;
+      animation: fadeIn 0.25s ease-out;
     }
-    #result-overlay.legendary {
-      background: radial-gradient(circle at center, #fff3b0 0%, #f4a261 45%, #b5651d 100%);
-      color: #1d1d1d;
-    }
-    #result-overlay.mythical {
-      background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 25%, #a1c4fd 50%, #c2e9fb 75%, #fbc2eb 100%);
-      background-size: 200% 200%;
-      animation: rainbowBg 3s ease infinite;
-      color: #1b1b2f;
-    }
-    @keyframes rainbowBg {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
     }
 
-    .badge {
-      font-size: 1.25rem;
-      font-weight: bold;
-      padding: 8px 22px;
+    /* 図鑑カード本体 */
+    .result-card {
+      position: relative;
+      width: 100%;
+      max-width: 350px;
+      border-radius: 30px;
+      padding: 24px 22px 22px;
+      background: linear-gradient(165deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+      border: 1.5px solid rgba(148, 163, 184, 0.35);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      text-align: center;
+      overflow: hidden;
+      animation: cardPop 0.38s cubic-bezier(0.18, 0.89, 0.32, 1.2);
+    }
+    @keyframes cardPop {
+      from { transform: translateY(24px) scale(0.92); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+
+    /* カード表面を走るキラッと光沢（伝説・幻用） */
+    .card-shimmer {
+      display: none;
+      position: absolute;
+      inset: -50%;
+      background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+      transform: translateX(-100%);
+      pointer-events: none;
+    }
+
+    /* 伝説のポケモン：ブラック＆シャンパンゴールド */
+    .result-card.legendary {
+      background:
+        radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.28) 0%, transparent 58%),
+        linear-gradient(165deg, #271f09 0%, #120f07 100%);
+      border: 2px solid #facc15;
+      box-shadow: 0 0 40px rgba(234, 179, 8, 0.42), 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+    .result-card.legendary .card-shimmer {
+      display: block;
+      animation: shimmerSweep 2.6s ease-in-out infinite;
+    }
+
+    /* 幻のポケモン：ダークオーロラ＆プリズム */
+    .result-card.mythical {
+      background:
+        radial-gradient(circle at 20% 0%, rgba(232, 121, 249, 0.32) 0%, transparent 52%),
+        radial-gradient(circle at 85% 10%, rgba(56, 189, 248, 0.32) 0%, transparent 52%),
+        linear-gradient(165deg, #1e1338 0%, #0d1024 100%);
+      border: 2px solid #e879f9;
+      box-shadow: 0 0 45px rgba(217, 70, 239, 0.45), 0 24px 60px rgba(0, 0, 0, 0.75);
+    }
+    .result-card.mythical .card-shimmer {
+      display: block;
+      background: linear-gradient(115deg, transparent 30%, rgba(192, 132, 252, 0.3) 45%, rgba(56, 189, 248, 0.3) 55%, transparent 70%);
+      animation: shimmerSweep 2.2s ease-in-out infinite;
+    }
+
+    @keyframes shimmerSweep {
+      0% { transform: translateX(-80%); }
+      50%, 100% { transform: translateX(80%); }
+    }
+
+    /* ランクバッジ */
+    .rank-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 16px;
       border-radius: 999px;
-      margin-bottom: 14px;
-      background: #2b2d42;
-      color: #ffffff;
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      background: rgba(56, 189, 248, 0.16);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      margin-bottom: 16px;
     }
-    .legendary .badge {
-      background: #d62828;
-      color: #fff;
-      animation: pop 0.55s infinite alternate;
+    .legendary .rank-badge {
+      background: linear-gradient(90deg, #fef08a, #eab308);
+      color: #1c1917;
+      border: none;
+      box-shadow: 0 4px 16px rgba(234, 179, 8, 0.45);
     }
-    .mythical .badge {
-      background: #7209b7;
-      color: #fff;
-      animation: pop 0.55s infinite alternate;
+    .mythical .rank-badge {
+      background: linear-gradient(90deg, #f0abfc, #818cf8, #38bdf8);
+      color: #0f172a;
+      border: none;
+      box-shadow: 0 4px 18px rgba(192, 132, 252, 0.5);
     }
-    @keyframes pop {
-      from { transform: scale(1); }
-      to { transform: scale(1.08); }
+
+    /* 撮ったポケモンのサムネイル枠 */
+    .thumb-wrap {
+      position: relative;
+      width: 132px;
+      height: 132px;
+      margin: 0 auto 16px;
+      border-radius: 26px;
+      padding: 4px;
+      background: linear-gradient(135deg, rgba(255,255,255,0.35), rgba(255,255,255,0.06));
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+    .legendary .thumb-wrap {
+      background: linear-gradient(135deg, #fef08a, #ca8a04, #fef08a);
+    }
+    .mythical .thumb-wrap {
+      background: linear-gradient(135deg, #f472b6, #a855f7, #38bdf8);
+    }
+    #result-thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 22px;
+      display: block;
+      background: #0f172a;
     }
 
     #pokemon-name {
-      font-size: 2.4rem;
-      font-weight: bold;
-      margin: 8px 0 14px;
-      letter-spacing: 0.05em;
+      font-size: 2rem;
+      font-weight: 800;
+      margin: 0 0 10px;
+      letter-spacing: 0.04em;
+      color: #ffffff;
     }
+    .legendary #pokemon-name {
+      background: linear-gradient(180deg, #ffffff 0%, #fde047 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .mythical #pokemon-name {
+      background: linear-gradient(90deg, #fbcfe8 0%, #e0e7ff 50%, #bae6fd 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
     #pokemon-desc {
-      font-size: 1.2rem;
-      line-height: 1.6;
-      margin-bottom: 28px;
-      max-width: 360px;
+      font-size: 1.02rem;
+      line-height: 1.65;
+      color: #cbd5e1;
+      margin: 0 0 22px;
+      min-height: 3.2em;
+    }
+    .legendary #pokemon-desc {
+      color: #fef3c7;
+    }
+    .mythical #pokemon-desc {
+      color: #f3e8ff;
+    }
+
+    /* カード下部のボタン群 */
+    .card-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .action-replay {
+      width: 52px;
+      height: 52px;
+      flex-shrink: 0;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .action-replay:active {
+      transform: scale(0.94);
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .action-next {
+      flex: 1;
+      height: 52px;
+      border-radius: 16px;
+      border: none;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+      transition: transform 0.14s ease;
+    }
+    .action-next:active {
+      transform: scale(0.96);
+    }
+    .legendary .action-next {
+      background: linear-gradient(90deg, #fef08a, #facc15);
+      color: #1c1917;
+    }
+    .mythical .action-next {
+      background: linear-gradient(90deg, #f5d0fe, #bae6fd);
+      color: #0f172a;
     }
 
     /* 保護者用：APIキー設定モーダル */
     #setup-modal {
       position: fixed;
       inset: 0;
-      background: rgba(10, 14, 28, 0.92);
+      background: rgba(2, 6, 23, 0.82);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
       display: none;
       justify-content: center;
       align-items: center;
       padding: 20px;
-      z-index: 30;
+      z-index: 40;
     }
     .modal-card {
       width: 100%;
-      max-width: 380px;
-      background: #1e2749;
-      border: 2px solid #ffd166;
-      border-radius: 20px;
-      padding: 22px;
-      color: #fff;
+      max-width: 360px;
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 24px;
+      padding: 24px 20px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
     }
     .modal-card h2 {
-      margin: 0 0 10px;
-      font-size: 1.2rem;
-      color: #ffd166;
+      margin: 0 0 8px;
+      font-size: 1.1rem;
+      color: #f8fafc;
     }
     .modal-card p {
-      font-size: 0.9rem;
-      line-height: 1.5;
-      margin: 0 0 14px;
-      color: #dce3f0;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      margin: 0 0 16px;
+      color: #94a3b8;
     }
     .modal-card label {
       display: block;
-      font-size: 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 700;
       margin-bottom: 6px;
-      color: #ffd166;
+      color: #cbd5e1;
     }
     .modal-card input {
       width: 100%;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid #4a5578;
-      background: #0f1426;
-      color: #fff;
-      font-size: 1rem;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: #020617;
+      color: #f8fafc;
+      font-size: 0.95rem;
       margin-bottom: 14px;
       user-select: text;
+      outline: none;
+    }
+    .modal-card input:focus {
+      border-color: var(--accent-cyan);
     }
     .modal-actions {
       display: flex;
       gap: 10px;
-      justify-content: flex-end;
+      margin-top: 6px;
     }
-    .modal-actions button {
-      padding: 10px 18px;
-      font-size: 1rem;
+    .modal-btn {
+      flex: 1;
+      height: 44px;
       border-radius: 12px;
       border: none;
-      box-shadow: none;
-    }
-    #cancel-setup-btn {
-      background: #4a5578;
-      color: #fff;
-    }
-    #save-setup-btn {
-      background: #06d6a0;
-      color: #0f1426;
-    }
-
-    #controls {
-      width: 100%;
-      padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
-      background-color: #1b223c;
-      display: flex;
-      justify-content: center;
-      z-index: 10;
-    }
-    button {
-      background: linear-gradient(180deg, #ff595e, #d62828);
-      color: #ffffff;
-      border: 3px solid #ffd166;
-      border-radius: 999px;
-      padding: 16px 38px;
-      font-size: 1.35rem;
-      font-weight: bold;
+      font-size: 0.95rem;
+      font-weight: 700;
       cursor: pointer;
-      box-shadow: 0 6px 20px rgba(214, 40, 40, 0.45);
     }
-    button:active {
-      transform: scale(0.95);
+    .modal-btn.cancel {
+      background: rgba(148, 163, 184, 0.16);
+      color: #e2e8f0;
     }
-    button:disabled {
-      opacity: 0.5;
-    }
-    #close-btn {
-      background: #ffffff;
-      color: #1d1d1d;
-      border: 3px solid #333333;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    .modal-btn.save {
+      background: #38bdf8;
+      color: #082f49;
     }
   </style>
 </head>
 <body>
 
-  <header>
-    🔴 でんせつ＆まぼろし スキャナー
-    <button id="settings-btn" onclick="openSetupModal()" aria-label="せってい">⚙️</button>
-  </header>
-
-  <div id="camera-container">
+  <div id="app">
     <video id="video" autoplay playsinline muted></video>
     <img id="frozen-photo" alt="撮影した写真">
+    <div class="vignette"></div>
     <div id="shutter-flash"></div>
 
+    <!-- トップバー -->
+    <header>
+      <div class="brand-pill">
+        <span class="status-dot"></span>
+        <span>ずかんスキャナー</span>
+      </div>
+      <button class="icon-btn" onclick="openSetupModal()" aria-label="せってい">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </header>
+
+    <!-- ファインダー -->
     <div id="target-guide">
-      <div id="target-frame"></div>
-      <div id="target-label">しらべたい 1ぴきを わくの なかに！</div>
+      <div class="reticle" id="reticle">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+        <div class="scan-line"></div>
+      </div>
+      <div class="guide-caption" id="guide-caption">1ぴきを わくの なかに いれてね</div>
     </div>
 
-    <div id="loading">
-      <div id="loading-main">🔍 しらべています...</div>
-      <div id="loading-sub">スマホを うごかしても だいじょうぶ！</div>
+    <!-- スキャン中チップ -->
+    <div id="loading-pill">
+      <div class="loading-title">
+        <span class="spinner"></span>
+        <span>しらべています...</span>
+      </div>
+      <div class="loading-sub">スマホを うごかしても だいじょうぶ</div>
     </div>
 
+    <!-- シャッターボタン -->
+    <div id="controls">
+      <button id="scan-btn" onclick="scanPokemon()" aria-label="しゃしんをとってしらべる">
+        <span class="shutter-core">
+          <span class="shutter-center"></span>
+        </span>
+      </button>
+      <div class="shutter-hint">パシャッと しらべる</div>
+    </div>
+
+    <!-- リザルトカード -->
     <div id="result-overlay">
-      <div id="result-badge" class="badge">はんていけっか</div>
-      <div id="pokemon-name">？？？</div>
-      <div id="pokemon-desc"></div>
-      <button id="close-btn" onclick="resetScanner()">つぎを しらべる</button>
+      <div class="result-card" id="result-card">
+        <div class="card-shimmer"></div>
+        <div class="rank-badge" id="result-badge">はんていけっか</div>
+        <div class="thumb-wrap">
+          <img id="result-thumb" alt="スキャンしたポケモン">
+        </div>
+        <div id="pokemon-name">？？？</div>
+        <p id="pokemon-desc"></p>
+        <div class="card-actions">
+          <button class="action-replay" onclick="replaySpeech()" aria-label="もういちどきく">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+          </button>
+          <button class="action-next" onclick="resetScanner()">つぎを しらべる</button>
+        </div>
+      </div>
     </div>
   </div>
 
-  <div id="controls">
-    <button id="scan-btn" onclick="scanPokemon()">📸 パシャッと しらべる！</button>
-  </div>
-
-  <!-- 保護者用：初回APIキー設定画面 -->
+  <!-- 保護者用設定モーダル -->
   <div id="setup-modal">
     <div class="modal-card">
-      <h2>🔑 さいしょの せってい（おとな用）</h2>
+      <h2>さいしょの せってい（おとな用）</h2>
       <p>Google AI Studio で取得した APIキーを入力してください。このスマホの中にだけ安全に保存されます。</p>
       <label for="api-key-input">Gemini APIキー</label>
       <input id="api-key-input" type="password" placeholder="APIキーを貼り付け" autocomplete="off">
       <label for="model-name-input">モデル名（通常はこのままでOK）</label>
       <input id="model-name-input" type="text" value="gemini-4-hydrogen" autocomplete="off">
       <div class="modal-actions">
-        <button id="cancel-setup-btn" onclick="closeSetupModal()">とじる</button>
-        <button id="save-setup-btn" onclick="saveSettings()">ほぞん</button>
+        <button class="modal-btn cancel" onclick="closeSetupModal()">とじる</button>
+        <button class="modal-btn save" onclick="saveSettings()">ほぞん</button>
       </div>
     </div>
   </div>
@@ -365,11 +723,12 @@
     const video = document.getElementById("video");
     const frozenPhoto = document.getElementById("frozen-photo");
     const shutterFlash = document.getElementById("shutter-flash");
-    const targetGuide = document.getElementById("target-guide");
-    const canvas = document.getElementById("canvas");
-    const fullCanvas = document.getElementById("full-canvas");
-    const loading = document.getElementById("loading");
+    const reticle = document.getElementById("reticle");
+    const guideCaption = document.getElementById("guide-caption");
+    const loadingPill = document.getElementById("loading-pill");
     const overlay = document.getElementById("result-overlay");
+    const resultCard = document.getElementById("result-card");
+    const resultThumb = document.getElementById("result-thumb");
     const badge = document.getElementById("result-badge");
     const nameEl = document.getElementById("pokemon-name");
     const descEl = document.getElementById("pokemon-desc");
@@ -377,8 +736,39 @@
     const setupModal = document.getElementById("setup-modal");
     const apiKeyInput = document.getElementById("api-key-input");
     const modelNameInput = document.getElementById("model-name-input");
+    const canvas = document.getElementById("canvas");
+    const fullCanvas = document.getElementById("full-canvas");
 
     let audioCtx = null;
+    let bestJapaneseVoice = null;
+    let lastSpeechText = "";
+
+    // iPhone内で一番自然な日本語ボイスを自動選択
+    function selectBestJapaneseVoice() {
+      if (!("speechSynthesis" in window)) return;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const jaVoices = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith("ja"));
+      if (jaVoices.length === 0) return;
+
+      const scoreVoice = (v) => {
+        const name = (v.name || "").toLowerCase();
+        if (name.includes("premium")) return 100;
+        if (name.includes("enhanced") || name.includes("拡張")) return 90;
+        if (name.includes("siri")) return 80;
+        if (name.includes("o-ren")) return 70;
+        if (name.includes("kyoko")) return 60;
+        if (name.includes("hattori")) return 50;
+        return 10;
+      };
+
+      jaVoices.sort((a, b) => scoreVoice(b) - scoreVoice(a));
+      bestJapaneseVoice = jaVoices[0];
+    }
+
+    if ("speechSynthesis" in window) {
+      selectBestJapaneseVoice();
+      window.speechSynthesis.onvoiceschanged = selectBestJapaneseVoice;
+    }
 
     function getSavedApiKey() {
       return (localStorage.getItem(STORAGE_KEY_API) || "").trim();
@@ -408,7 +798,7 @@
       localStorage.setItem(STORAGE_KEY_API, key);
       localStorage.setItem(STORAGE_KEY_MODEL, model);
       closeSetupModal();
-      alert("ほぞんしました！パシャッと とって あそべます。");
+      alert("ほぞんしました！");
     }
 
     function getAudioContext() {
@@ -424,14 +814,12 @@
       return audioCtx;
     }
 
-    // 効果音（シャッター音・伝説・幻・ふつう）
     function playSound(type) {
       const ctx = getAudioContext();
       if (!ctx) return;
       const now = ctx.currentTime;
 
       if (type === "shutter") {
-        // カシャッ！というシャッター音（短いホワイトノイズ＋クリック音）
         const bufferSize = ctx.sampleRate * 0.07;
         const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
         const data = buffer.getChannelData(0);
@@ -500,7 +888,6 @@
       }
     }
 
-    // フラッシュ演出
     function triggerFlash() {
       shutterFlash.classList.add("active");
       requestAnimationFrame(() => {
@@ -510,7 +897,6 @@
       });
     }
 
-    // iPhone 背面カメラ起動
     async function startCamera() {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -527,24 +913,33 @@
       }
     }
 
-    // ひらがな音声読み上げ
     function speak(text) {
       if (!("speechSynthesis" in window)) return;
+      if (!bestJapaneseVoice) selectBestJapaneseVoice();
+
       window.speechSynthesis.cancel();
       const uttr = new SpeechSynthesisUtterance(text);
       uttr.lang = "ja-JP";
-      uttr.rate = 0.98;
-      uttr.pitch = 1.18;
+      if (bestJapaneseVoice) {
+        uttr.voice = bestJapaneseVoice;
+      }
+      uttr.rate = 1.0;
+      uttr.pitch = 1.0;
       window.speechSynthesis.speak(uttr);
     }
 
-    // 撮った瞬間の静止画を画面に固定し、中央の切り抜き画像を返す
+    function replaySpeech() {
+      if (lastSpeechText) {
+        speak(lastSpeechText);
+      }
+    }
+
     function capturePhotoAndFreeze() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) return null;
 
-      // 1. 画面表示用：カメラ映像そのままを静止画にして表示（ピタッと止まる）
+      // 背景固定用
       fullCanvas.width = vw;
       fullCanvas.height = vh;
       const fullCtx = fullCanvas.getContext("2d");
@@ -552,7 +947,7 @@
       frozenPhoto.src = fullCanvas.toDataURL("image/jpeg", 0.85);
       frozenPhoto.style.display = "block";
 
-      // 2. AI判定用：中央の枠付近（65%）を切り抜いて送信
+      // 中央切り抜き（AI判定用 ＆ リザルトカードのサムネイル用）
       const cropSize = Math.min(vw, vh) * 0.65;
       const sx = (vw - cropSize) / 2;
       const sy = (vh - cropSize) / 2;
@@ -562,7 +957,9 @@
       canvas.height = outSize;
       const ctx = canvas.getContext("2d");
       ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, outSize, outSize);
-      return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      resultThumb.src = dataUrl;
+      return dataUrl.split(",")[1];
     }
 
     async function scanPokemon() {
@@ -580,28 +977,29 @@
         return;
       }
 
-      // パシャッと演出
       triggerFlash();
       playSound("shutter");
 
       scanBtn.disabled = true;
-      targetGuide.style.opacity = "0.4";
-      loading.style.display = "flex";
-      speak("しらべているよ");
+      reticle.classList.add("scanning");
+      guideCaption.style.opacity = "0";
+      loadingPill.style.display = "block";
+      speak("調べています。少し待ってね。");
 
       const prompt = `
         この画像はポケモン図鑑のイラストをカメラで写したものです。
-        画面のまんなかに一番大きく写っているポケモン1匹だけを特定してください。
-        まわりに別のポケモンが写っていても、まんなかの1匹だけを判定してください。
+        画面の中央に一番大きく写っているポケモン1匹だけを特定してください。
+        周囲に別のポケモンが写っていても、中央の1匹だけを判定してください。
 
-        5歳の子供向けに、漢字やカタカナは一切使わず「すべてひらがな」で、以下のJSON形式のみを出力してください。
+        以下のJSON形式のみを出力してください。
         category は必ず "legendary"（伝説のポケモン）、"mythical"（幻のポケモン）、"normal"（それ以外のポケモン）のいずれかにしてください。
 
         {
           "found": true,
-          "name": "ポケモンのなまえ（すべてひらがな）",
+          "name_hiragana": "5歳児向けの画面表示用なまえ（すべてひらがな）",
+          "description_hiragana": "5歳児向けの画面表示用のかっこいい特徴（すべてひらがな、30文字以内）",
           "category": "legendary または mythical または normal",
-          "description": "5さいのこどもがよろこぶ、かっこいいとくちょう（すべてひらがな、30もじいない）"
+          "speech_text": "音声読み上げ用の自然な日本語。漢字とカタカナを正しく使い、スペースは入れず、句読点（、。）を適切に入れて5歳児に語りかけるように書く（例：すごい！伝説のポケモン、レックウザだ！空高く飛ぶ、とても強いドラゴンポケモンだよ。）"
         }
 
         ポケモンが写っていない場合は {"found": false} を返してください。
@@ -635,45 +1033,48 @@
         const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
         const result = JSON.parse(rawText);
 
-        loading.style.display = "none";
+        loadingPill.style.display = "none";
+        reticle.classList.remove("scanning");
         showResult(result);
       } catch (err) {
-        loading.style.display = "none";
+        loadingPill.style.display = "none";
+        reticle.classList.remove("scanning");
         resetScanner();
-        alert("うまくしらべられませんでした。\n右上の⚙️からAPIキーやモデル名を確認してください。\n(" + err.message + ")");
+        alert("うまくしらべられませんでした。\n右上の設定からAPIキーやモデル名を確認してください。\n(" + err.message + ")");
       }
     }
 
     function showResult(result) {
       overlay.style.display = "flex";
-      overlay.classList.remove("legendary", "mythical");
+      resultCard.classList.remove("legendary", "mythical");
 
       if (!result.found) {
-        badge.textContent = "みつからないよ";
+        badge.textContent = "みつかりませんでした";
         nameEl.textContent = "もういちど やってね";
         descEl.textContent = "しらべたい ポケモン 1ぴきを まんなかの わくに いれてね";
-        speak("ポケモンが みつかりませんでした。まんなかの わくに いれて、もういちど やってね。");
+        lastSpeechText = "ポケモンが見つかりませんでした。真ん中の枠に入れて、もう一度やってみてね。";
+        speak(lastSpeechText);
         return;
       }
 
-      nameEl.textContent = result.name || "なぞの ポケモン";
-      descEl.textContent = result.description || "";
+      nameEl.textContent = result.name_hiragana || "なぞの ポケモン";
+      descEl.textContent = result.description_hiragana || "";
 
       if (result.category === "legendary") {
-        overlay.classList.add("legendary");
-        badge.textContent = "👑 でんせつの ポケモン！！";
+        resultCard.classList.add("legendary");
+        badge.textContent = "LEGENDARY・でんせつの ポケモン";
         playSound("legendary");
-        speak(`すごい！でんせつの ポケモン、${result.name} だ！${result.description || ""}`);
       } else if (result.category === "mythical") {
-        overlay.classList.add("mythical");
-        badge.textContent = "🌈 まぼろしの ポケモン！！";
+        resultCard.classList.add("mythical");
+        badge.textContent = "MYTHICAL・まぼろしの ポケモン";
         playSound("mythical");
-        speak(`やったあ！まぼろしの ポケモン、${result.name} だ！${result.description || ""}`);
       } else {
-        badge.textContent = "ふつうの ポケモン";
+        badge.textContent = "ポケモン ずかん";
         playSound("normal");
-        speak(`これは、${result.name} だ！${result.description || ""}`);
       }
+
+      lastSpeechText = result.speech_text || `これは、${nameEl.textContent}だよ。`;
+      setTimeout(() => speak(lastSpeechText), 350);
     }
 
     function resetScanner() {
@@ -681,11 +1082,10 @@
       overlay.style.display = "none";
       frozenPhoto.style.display = "none";
       frozenPhoto.src = "";
-      targetGuide.style.opacity = "1";
+      guideCaption.style.opacity = "1";
       scanBtn.disabled = false;
     }
 
-    // 起動処理
     startCamera();
     if (!getSavedApiKey()) {
       openSetupModal();
