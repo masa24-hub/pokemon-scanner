@@ -57,11 +57,33 @@
       background: #000;
       overflow: hidden;
     }
-    video {
+    video, #frozen-photo {
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
+    /* パシャッと撮った静止画を重ねて表示 */
+    #frozen-photo {
+      position: absolute;
+      inset: 0;
+      display: none;
+      z-index: 4;
+    }
+    /* シャッターの白いフラッシュ演出 */
+    #shutter-flash {
+      position: absolute;
+      inset: 0;
+      background: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 18;
+      transition: opacity 0.22s ease-out;
+    }
+    #shutter-flash.active {
+      opacity: 0.9;
+      transition: none;
+    }
+
     /* 1ページに複数載っている図鑑向け：中央の1匹を狙う枠 */
     #target-guide {
       position: absolute;
@@ -97,14 +119,21 @@
       position: absolute;
       flex-direction: column;
       align-items: center;
-      gap: 12px;
-      font-size: 1.4rem;
-      font-weight: bold;
+      gap: 8px;
+      text-align: center;
       background: rgba(15, 20, 40, 0.88);
-      padding: 24px 32px;
+      padding: 20px 26px;
       border-radius: 20px;
       border: 2px solid #ffd166;
       z-index: 15;
+    }
+    #loading-main {
+      font-size: 1.35rem;
+      font-weight: bold;
+    }
+    #loading-sub {
+      font-size: 0.9rem;
+      color: #ffd166;
     }
 
     /* 結果表示オーバーレイ */
@@ -284,6 +313,8 @@
 
   <div id="camera-container">
     <video id="video" autoplay playsinline muted></video>
+    <img id="frozen-photo" alt="撮影した写真">
+    <div id="shutter-flash"></div>
 
     <div id="target-guide">
       <div id="target-frame"></div>
@@ -291,7 +322,8 @@
     </div>
 
     <div id="loading">
-      <div>🔍 しらべています...</div>
+      <div id="loading-main">🔍 しらべています...</div>
+      <div id="loading-sub">スマホを うごかしても だいじょうぶ！</div>
     </div>
 
     <div id="result-overlay">
@@ -303,7 +335,7 @@
   </div>
 
   <div id="controls">
-    <button id="scan-btn" onclick="scanPokemon()">⚡ スキャンする！</button>
+    <button id="scan-btn" onclick="scanPokemon()">📸 パシャッと しらべる！</button>
   </div>
 
   <!-- 保護者用：初回APIキー設定画面 -->
@@ -323,6 +355,7 @@
   </div>
 
   <canvas id="canvas" style="display:none;"></canvas>
+  <canvas id="full-canvas" style="display:none;"></canvas>
 
   <script>
     const STORAGE_KEY_API = "pokemon_scanner_gemini_api_key";
@@ -330,7 +363,11 @@
     const DEFAULT_MODEL = "gemini-4-hydrogen";
 
     const video = document.getElementById("video");
+    const frozenPhoto = document.getElementById("frozen-photo");
+    const shutterFlash = document.getElementById("shutter-flash");
+    const targetGuide = document.getElementById("target-guide");
     const canvas = document.getElementById("canvas");
+    const fullCanvas = document.getElementById("full-canvas");
     const loading = document.getElementById("loading");
     const overlay = document.getElementById("result-overlay");
     const badge = document.getElementById("result-badge");
@@ -371,7 +408,7 @@
       localStorage.setItem(STORAGE_KEY_API, key);
       localStorage.setItem(STORAGE_KEY_MODEL, model);
       closeSetupModal();
-      alert("ほぞんしました！スキャンしてあそべます。");
+      alert("ほぞんしました！パシャッと とって あそべます。");
     }
 
     function getAudioContext() {
@@ -387,25 +424,35 @@
       return audioCtx;
     }
 
-    // 外部ファイルなしで鳴らせる効果音（Web Audio API）
+    // 効果音（シャッター音・伝説・幻・ふつう）
     function playSound(type) {
       const ctx = getAudioContext();
       if (!ctx) return;
       const now = ctx.currentTime;
 
-      if (type === "scan") {
-        [880, 1174.66].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
-          gain.gain.setValueAtTime(0.15, now + idx * 0.08);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.08);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(now + idx * 0.08);
-          osc.stop(now + idx * 0.08 + 0.09);
-        });
+      if (type === "shutter") {
+        // カシャッ！というシャッター音（短いホワイトノイズ＋クリック音）
+        const bufferSize = ctx.sampleRate * 0.07;
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(1800, now);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.35, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.07);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        noise.start(now);
       } else if (type === "legendary") {
         const notes = [523.25, 659.25, 783.99, 1046.5];
         notes.forEach((freq, idx) => {
@@ -453,6 +500,16 @@
       }
     }
 
+    // フラッシュ演出
+    function triggerFlash() {
+      shutterFlash.classList.add("active");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          shutterFlash.classList.remove("active");
+        });
+      });
+    }
+
     // iPhone 背面カメラ起動
     async function startCamera() {
       try {
@@ -481,12 +538,21 @@
       window.speechSynthesis.speak(uttr);
     }
 
-    // 複数ポケモンが載った図鑑対策：中央の枠付近を切り出す
-    function captureFocusedImage() {
+    // 撮った瞬間の静止画を画面に固定し、中央の切り抜き画像を返す
+    function capturePhotoAndFreeze() {
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       if (!vw || !vh) return null;
 
+      // 1. 画面表示用：カメラ映像そのままを静止画にして表示（ピタッと止まる）
+      fullCanvas.width = vw;
+      fullCanvas.height = vh;
+      const fullCtx = fullCanvas.getContext("2d");
+      fullCtx.drawImage(video, 0, 0, vw, vh);
+      frozenPhoto.src = fullCanvas.toDataURL("image/jpeg", 0.85);
+      frozenPhoto.style.display = "block";
+
+      // 2. AI判定用：中央の枠付近（65%）を切り抜いて送信
       const cropSize = Math.min(vw, vh) * 0.65;
       const sx = (vw - cropSize) / 2;
       const sy = (vh - cropSize) / 2;
@@ -508,16 +574,20 @@
         return;
       }
 
-      const base64Image = captureFocusedImage();
+      const base64Image = capturePhotoAndFreeze();
       if (!base64Image) {
         alert("カメラの映像をまだ読み込めていません。少し待ってから押してください。");
         return;
       }
 
+      // パシャッと演出
+      triggerFlash();
+      playSound("shutter");
+
       scanBtn.disabled = true;
+      targetGuide.style.opacity = "0.4";
       loading.style.display = "flex";
-      playSound("scan");
-      speak("スキャンちゅう");
+      speak("しらべているよ");
 
       const prompt = `
         この画像はポケモン図鑑のイラストをカメラで写したものです。
@@ -569,7 +639,7 @@
         showResult(result);
       } catch (err) {
         loading.style.display = "none";
-        scanBtn.disabled = false;
+        resetScanner();
         alert("うまくしらべられませんでした。\n右上の⚙️からAPIキーやモデル名を確認してください。\n(" + err.message + ")");
       }
     }
@@ -609,6 +679,9 @@
     function resetScanner() {
       window.speechSynthesis.cancel();
       overlay.style.display = "none";
+      frozenPhoto.style.display = "none";
+      frozenPhoto.src = "";
+      targetGuide.style.opacity = "1";
       scanBtn.disabled = false;
     }
 
