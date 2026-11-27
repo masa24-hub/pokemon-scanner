@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>でんせつ＆まぼろし スキャナー</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #121629;
+      color: #ffffff;
+      font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      overflow: hidden;
+      user-select: none;
+    }
+    header {
+      position: relative;
+      width: 100%;
+      background: linear-gradient(90deg, #e63946, #d62828);
+      padding: 12px 48px;
+      text-align: center;
+      font-size: 1.15rem;
+      font-weight: bold;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+      z-index: 10;
+    }
+    #settings-btn {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.4);
+      color: #fff;
+      font-size: 1.1rem;
+      padding: 6px 10px;
+      border-radius: 10px;
+      box-shadow: none;
+    }
+    #camera-container {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #000;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    /* 1ページに複数載っている図鑑向け：中央の1匹を狙う枠 */
+    #target-guide {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+      z-index: 5;
+    }
+    #target-frame {
+      width: 56%;
+      aspect-ratio: 1 / 1;
+      max-width: 260px;
+      border: 4px dashed #ffd166;
+      border-radius: 24px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+    }
+    #target-label {
+      margin-top: 12px;
+      background: rgba(0, 0, 0, 0.75);
+      color: #ffd166;
+      font-size: 0.95rem;
+      font-weight: bold;
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
+    /* ローディング表示 */
+    #loading {
+      display: none;
+      position: absolute;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      font-size: 1.4rem;
+      font-weight: bold;
+      background: rgba(15, 20, 40, 0.88);
+      padding: 24px 32px;
+      border-radius: 20px;
+      border: 2px solid #ffd166;
+      z-index: 15;
+    }
+
+    /* 結果表示オーバーレイ */
+    #result-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 20, 45, 0.94);
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      z-index: 20;
+    }
+    #result-overlay.legendary {
+      background: radial-gradient(circle at center, #fff3b0 0%, #f4a261 45%, #b5651d 100%);
+      color: #1d1d1d;
+    }
+    #result-overlay.mythical {
+      background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 25%, #a1c4fd 50%, #c2e9fb 75%, #fbc2eb 100%);
+      background-size: 200% 200%;
+      animation: rainbowBg 3s ease infinite;
+      color: #1b1b2f;
+    }
+    @keyframes rainbowBg {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .badge {
+      font-size: 1.25rem;
+      font-weight: bold;
+      padding: 8px 22px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+      background: #2b2d42;
+      color: #ffffff;
+    }
+    .legendary .badge {
+      background: #d62828;
+      color: #fff;
+      animation: pop 0.55s infinite alternate;
+    }
+    .mythical .badge {
+      background: #7209b7;
+      color: #fff;
+      animation: pop 0.55s infinite alternate;
+    }
+    @keyframes pop {
+      from { transform: scale(1); }
+      to { transform: scale(1.08); }
+    }
+
+    #pokemon-name {
+      font-size: 2.4rem;
+      font-weight: bold;
+      margin: 8px 0 14px;
+      letter-spacing: 0.05em;
+    }
+    #pokemon-desc {
+      font-size: 1.2rem;
+      line-height: 1.6;
+      margin-bottom: 28px;
+      max-width: 360px;
+    }
+
+    /* 保護者用：APIキー設定モーダル */
+    #setup-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 28, 0.92);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 30;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 380px;
+      background: #1e2749;
+      border: 2px solid #ffd166;
+      border-radius: 20px;
+      padding: 22px;
+      color: #fff;
+    }
+    .modal-card h2 {
+      margin: 0 0 10px;
+      font-size: 1.2rem;
+      color: #ffd166;
+    }
+    .modal-card p {
+      font-size: 0.9rem;
+      line-height: 1.5;
+      margin: 0 0 14px;
+      color: #dce3f0;
+    }
+    .modal-card label {
+      display: block;
+      font-size: 0.85rem;
+      margin-bottom: 6px;
+      color: #ffd166;
+    }
+    .modal-card input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #4a5578;
+      background: #0f1426;
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 14px;
+      user-select: text;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+    .modal-actions button {
+      padding: 10px 18px;
+      font-size: 1rem;
+      border-radius: 12px;
+      border: none;
+      box-shadow: none;
+    }
+    #cancel-setup-btn {
+      background: #4a5578;
+      color: #fff;
+    }
+    #save-setup-btn {
+      background: #06d6a0;
+      color: #0f1426;
+    }
+
+    #controls {
+      width: 100%;
+      padding: 18px 20px calc(18px + env(safe-area-inset-bottom));
+      background-color: #1b223c;
+      display: flex;
+      justify-content: center;
+      z-index: 10;
+    }
+    button {
+      background: linear-gradient(180deg, #ff595e, #d62828);
+      color: #ffffff;
+      border: 3px solid #ffd166;
+      border-radius: 999px;
+      padding: 16px 38px;
+      font-size: 1.35rem;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(214, 40, 40, 0.45);
+    }
+    button:active {
+      transform: scale(0.95);
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    #close-btn {
+      background: #ffffff;
+      color: #1d1d1d;
+      border: 3px solid #333333;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    🔴 でんせつ＆まぼろし スキャナー
+    <button id="settings-btn" onclick="openSetupModal()" aria-label="せってい">⚙️</button>
+  </header>
+
+  <div id="camera-container">
+    <video id="video" autoplay playsinline muted></video>
+
+    <div id="target-guide">
+      <div id="target-frame"></div>
+      <div id="target-label">しらべたい 1ぴきを わくの なかに！</div>
+    </div>
+
+    <div id="loading">
+      <div>🔍 しらべています...</div>
+    </div>
+
+    <div id="result-overlay">
+      <div id="result-badge" class="badge">はんていけっか</div>
+      <div id="pokemon-name">？？？</div>
+      <div id="pokemon-desc"></div>
+      <button id="close-btn" onclick="resetScanner()">つぎを しらべる</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button id="scan-btn" onclick="scanPokemon()">⚡ スキャンする！</button>
+  </div>
+
+  <!-- 保護者用：初回APIキー設定画面 -->
+  <div id="setup-modal">
+    <div class="modal-card">
+      <h2>🔑 さいしょの せってい（おとな用）</h2>
+      <p>Google AI Studio で取得した APIキーを入力してください。このスマホの中にだけ安全に保存されます。</p>
+      <label for="api-key-input">Gemini APIキー</label>
+      <input id="api-key-input" type="password" placeholder="APIキーを貼り付け" autocomplete="off">
+      <label for="model-name-input">モデル名（通常はこのままでOK）</label>
+      <input id="model-name-input" type="text" value="gemini-4-hydrogen" autocomplete="off">
+      <div class="modal-actions">
+        <button id="cancel-setup-btn" onclick="closeSetupModal()">とじる</button>
+        <button id="save-setup-btn" onclick="saveSettings()">ほぞん</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    const STORAGE_KEY_API = "pokemon_scanner_gemini_api_key";
+    const STORAGE_KEY_MODEL = "pokemon_scanner_gemini_model";
+    const DEFAULT_MODEL = "gemini-4-hydrogen";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const loading = document.getElementById("loading");
+    const overlay = document.getElementById("result-overlay");
+    const badge = document.getElementById("result-badge");
+    const nameEl = document.getElementById("pokemon-name");
+    const descEl = document.getElementById("pokemon-desc");
+    const scanBtn = document.getElementById("scan-btn");
+    const setupModal = document.getElementById("setup-modal");
+    const apiKeyInput = document.getElementById("api-key-input");
+    const modelNameInput = document.getElementById("model-name-input");
+
+    let audioCtx = null;
+
+    function getSavedApiKey() {
+      return (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+    }
+
+    function getSavedModelName() {
+      return (localStorage.getItem(STORAGE_KEY_MODEL) || DEFAULT_MODEL).trim();
+    }
+
+    function openSetupModal() {
+      apiKeyInput.value = getSavedApiKey();
+      modelNameInput.value = getSavedModelName();
+      setupModal.style.display = "flex";
+    }
+
+    function closeSetupModal() {
+      setupModal.style.display = "none";
+    }
+
+    function saveSettings() {
+      const key = apiKeyInput.value.trim();
+      const model = modelNameInput.value.trim() || DEFAULT_MODEL;
+      if (!key) {
+        alert("APIキーを入力してください。");
+        return;
+      }
+      localStorage.setItem(STORAGE_KEY_API, key);
+      localStorage.setItem(STORAGE_KEY_MODEL, model);
+      closeSetupModal();
+      alert("ほぞんしました！スキャンしてあそべます。");
+    }
+
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    // 外部ファイルなしで鳴らせる効果音（Web Audio API）
+    function playSound(type) {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      if (type === "scan") {
+        [880, 1174.66].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.08);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.08);
+          osc.stop(now + idx * 0.08 + 0.09);
+        });
+      } else if (type === "legendary") {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "triangle";
+          const start = now + idx * 0.11;
+          const dur = idx === notes.length - 1 ? 0.45 : 0.11;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.22, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + dur + 0.02);
+        });
+      } else if (type === "mythical") {
+        const notes = [659.25, 880, 1174.66, 1318.5, 1760];
+        notes.forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          const start = now + idx * 0.07;
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.18, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.3);
+        });
+      } else if (type === "normal") {
+        [587.33, 783.99].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.16);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.1);
+          osc.stop(now + idx * 0.1 + 0.18);
+        });
+      }
+    }
+
+    // iPhone 背面カメラ起動
+    async function startCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+      } catch (err) {
+        alert("カメラを起動できませんでした。Safariのカメラ許可を確認してください。");
+      }
+    }
+
+    // ひらがな音声読み上げ
+    function speak(text) {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const uttr = new SpeechSynthesisUtterance(text);
+      uttr.lang = "ja-JP";
+      uttr.rate = 0.98;
+      uttr.pitch = 1.18;
+      window.speechSynthesis.speak(uttr);
+    }
+
+    // 複数ポケモンが載った図鑑対策：中央の枠付近を切り出す
+    function captureFocusedImage() {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return null;
+
+      const cropSize = Math.min(vw, vh) * 0.65;
+      const sx = (vw - cropSize) / 2;
+      const sy = (vh - cropSize) / 2;
+
+      const outSize = 640;
+      canvas.width = outSize;
+      canvas.height = outSize;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(video, sx, sy, cropSize, cropSize, 0, 0, outSize, outSize);
+      return canvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+    }
+
+    async function scanPokemon() {
+      const apiKey = getSavedApiKey();
+      const modelName = getSavedModelName();
+
+      if (!apiKey) {
+        openSetupModal();
+        return;
+      }
+
+      const base64Image = captureFocusedImage();
+      if (!base64Image) {
+        alert("カメラの映像をまだ読み込めていません。少し待ってから押してください。");
+        return;
+      }
+
+      scanBtn.disabled = true;
+      loading.style.display = "flex";
+      playSound("scan");
+      speak("スキャンちゅう");
+
+      const prompt = `
+        この画像はポケモン図鑑のイラストをカメラで写したものです。
+        画面のまんなかに一番大きく写っているポケモン1匹だけを特定してください。
+        まわりに別のポケモンが写っていても、まんなかの1匹だけを判定してください。
+
+        5歳の子供向けに、漢字やカタカナは一切使わず「すべてひらがな」で、以下のJSON形式のみを出力してください。
+        category は必ず "legendary"（伝説のポケモン）、"mythical"（幻のポケモン）、"normal"（それ以外のポケモン）のいずれかにしてください。
+
+        {
+          "found": true,
+          "name": "ポケモンのなまえ（すべてひらがな）",
+          "category": "legendary または mythical または normal",
+          "description": "5さいのこどもがよろこぶ、かっこいいとくちょう（すべてひらがな、30もじいない）"
+        }
+
+        ポケモンが写っていない場合は {"found": false} を返してください。
+      `;
+
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: "image/jpeg", data: base64Image } }
+                ]
+              }],
+              generationConfig: { response_mime_type: "application/json" }
+            })
+          }
+        );
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const detail = errData?.error?.message || `HTTP ${res.status}`;
+          throw new Error(detail);
+        }
+
+        const data = await res.json();
+        const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+        const result = JSON.parse(rawText);
+
+        loading.style.display = "none";
+        showResult(result);
+      } catch (err) {
+        loading.style.display = "none";
+        scanBtn.disabled = false;
+        alert("うまくしらべられませんでした。\n右上の⚙️からAPIキーやモデル名を確認してください。\n(" + err.message + ")");
+      }
+    }
+
+    function showResult(result) {
+      overlay.style.display = "flex";
+      overlay.classList.remove("legendary", "mythical");
+
+      if (!result.found) {
+        badge.textContent = "みつからないよ";
+        nameEl.textContent = "もういちど やってね";
+        descEl.textContent = "しらべたい ポケモン 1ぴきを まんなかの わくに いれてね";
+        speak("ポケモンが みつかりませんでした。まんなかの わくに いれて、もういちど やってね。");
+        return;
+      }
+
+      nameEl.textContent = result.name || "なぞの ポケモン";
+      descEl.textContent = result.description || "";
+
+      if (result.category === "legendary") {
+        overlay.classList.add("legendary");
+        badge.textContent = "👑 でんせつの ポケモン！！";
+        playSound("legendary");
+        speak(`すごい！でんせつの ポケモン、${result.name} だ！${result.description || ""}`);
+      } else if (result.category === "mythical") {
+        overlay.classList.add("mythical");
+        badge.textContent = "🌈 まぼろしの ポケモン！！";
+        playSound("mythical");
+        speak(`やったあ！まぼろしの ポケモン、${result.name} だ！${result.description || ""}`);
+      } else {
+        badge.textContent = "ふつうの ポケモン";
+        playSound("normal");
+        speak(`これは、${result.name} だ！${result.description || ""}`);
+      }
+    }
+
+    function resetScanner() {
+      window.speechSynthesis.cancel();
+      overlay.style.display = "none";
+      scanBtn.disabled = false;
+    }
+
+    // 起動処理
+    startCamera();
+    if (!getSavedApiKey()) {
+      openSetupModal();
+    }
+  </script>
+</body>
+</html>
